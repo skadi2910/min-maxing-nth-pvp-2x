@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biểu đồ chỉ số PvP - 2.x - Skadi</title>
+  <meta name="description" content="Tính và vẽ các mốc phòng ngự PvP theo chỉ số tấn công của đối thủ.">
+  <style>
+    :root {
+      color-scheme: dark;
+      --body: #101322;
+      --panel: #191d30;
+      --input: #121625;
+      --line: #2b334b;
+      --text: #edf0fc;
+      --muted: #adb8d4;
+      --primary: #bfafff;
+      --focus: #e0d6ff;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--body); color: var(--text); }
+    button, input { font: inherit; }
+    a { color: inherit; text-decoration: none; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+    .container { width: min(1280px, calc(100% - 64px)); margin-inline: auto; }
+    .masthead {
+      padding: 52px 0 50px;
+      background: radial-gradient(ellipse at 82% 16%, #362b64 0, transparent 55%),
+                  linear-gradient(140deg, #211c3e, #13192d 78%);
+      border-bottom: 1px solid #363353;
+    }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.06; letter-spacing: -.055em; }
+    .masthead p { color: #c6cae3; font-size: 1.02rem; margin-top: 13px; line-height: 1.55; }
+    main { padding-bottom: 50px; }
+    .controls {
+      margin: 22px 0 27px;
+      padding: 22px 23px 24px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 17px;
+    }
+    .controls h2, .report-heading h2 { font-size: 1.19rem; letter-spacing: -.02em; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+      align-items: end;
+      gap: 13px;
+      margin-top: 17px;
+    }
+    label { display: block; }
+    .field-name { display: block; margin-bottom: 7px; color: var(--muted); font-weight: 600; font-size: .82rem; }
+    input {
+      width: 100%; min-width: 0; height: 44px;
+      border: 1px solid #3b4561; border-radius: 9px;
+      color: var(--text); background: var(--input); padding: 0 11px;
+      font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 650;
+    }
+    button {
+      height: 44px; border: 0; border-radius: 9px; padding: 0 19px;
+      background: var(--primary); color: #20163b; font-weight: 750; white-space: nowrap; cursor: pointer;
+    }
+    button:hover { background: #d0c4ff; }
+    .report-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+    .report-heading p { color: var(--muted); font-size: .87rem; line-height: 1.4; }
+    .overview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 19px; }
+    .overview-card {
+      display: block; min-width: 0; padding: 14px 14px 13px;
+      border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    }
+    .overview-card:hover { border-color: var(--accent); }
+    .overview-card h3 { font-size: .82rem; color: var(--accent); margin-bottom: 7px; }
+    .overview-number { font-size: clamp(1rem, 2vw, 1.39rem); font-weight: 750; letter-spacing: -.035em; overflow-wrap: anywhere; }
+    .overview-description { color: var(--muted); margin-top: 5px; line-height: 1.45; font-size: .78rem; }
+    .charts { display: grid; gap: 14px; }
+    .stat-card { scroll-margin-top: 19px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+    .stat-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 17px 19px 10px; }
+    .stat-heading h3 { font-size: 1.13rem; letter-spacing: -.02em; }
+    .opponent { color: var(--muted); font-size: .84rem; text-align: right; white-space: nowrap; }
+    .plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .plot { position: relative; min-width: 0; padding: 11px 14px 3px; }
+    .plot + .plot { border-left: 1px solid var(--line); }
+    .plot h4 { font-size: .89rem; margin: 0 0 6px 5px; font-weight: 650; line-height: 1.35; }
+    .legend { display: flex; gap: 14px; margin: 0 0 5px 5px; font-size: .76rem; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .legend i { width: 12px; height: 3px; background: var(--series); border-radius: 4px; }
+    canvas { display: block; width: 100%; height: 224px; border-radius: 5px; }
+    .tooltip {
+      position: absolute; top: 49px; z-index: 1; pointer-events: none;
+      width: max-content; max-width: min(210px, calc(100% - 20px)); padding: 8px 11px;
+      background: #101522; color: var(--text); border: 1px solid #526181; border-radius: 8px;
+      white-space: pre-line; font-size: .79rem; line-height: 1.48;
+      box-shadow: 0 5px 15px #090b1390;
+    }
+    .insight {
+      padding: 11px 19px 13px; border-top: 1px solid var(--line);
+      font-size: .86rem; line-height: 1.55; color: var(--muted);
+    }
+    .insight strong { color: var(--accent); }
+    .methods { margin-top: 18px; padding: 13px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; }
+    .methods summary { font-weight: 650; cursor: pointer; }
+    .methods ul { margin: 10px 0 3px; padding-left: 20px; color: var(--muted); font-size: .88rem; line-height: 1.65; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    noscript p { margin: 20px 0; color: var(--muted); }
+    @media (max-width: 1040px) {
+      .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 710px) {
+      .container { width: calc(100% - 30px); }
+      .masthead { padding: 35px 0; }
+      .controls { padding: 16px; }
+      .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .report-heading { display: block; }
+      .report-heading p { margin-top: 5px; }
+      .plots { grid-template-columns: 1fr; }
+      .plot + .plot { border-left: 0; border-top: 1px solid var(--line); }
+      .stat-heading { padding-inline: 14px; }
+      .plot { padding-inline: 8px; }
+      .insight { padding-inline: 14px; }
+      canvas { height: 210px; }
+    }
+    @media (max-width: 390px) {
+      .form-grid { column-gap: 9px; }
+      button { padding-inline: 9px; }
+      .stat-heading { display: block; }
+      .opponent { margin-top: 4px; text-align: left; }
+    }
+    @media print {
+      body, .masthead { background: var(--body); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .container { width: 100%; }
+      .controls, .methods { display: none; }
+      .masthead { padding: 12px 0; }
+      .report-heading { margin-top: 12px; }
+      .stat-card { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container">
+      <h1>Biểu đồ chỉ số PvP - 2.x - Skadi</h1>
+      <p>Nhập chỉ số tấn công của đối thủ để tìm các mốc phòng ngự cho build của bạn.</p>
+    </div>
+  </header>
+  <main class="container">
+    <form class="controls" id="opponent-form">
+      <h2>Chỉ số tấn công của đối thủ</h2>
+      <div class="form-grid">
+        <label><span class="field-name">Phá phòng</span><input name="defense" type="number" min="0" max="1000000000" step="1" value="7000" inputmode="numeric" required></label>
+        <label><span class="field-name">Xuyên kháng nguyên tố</span><input name="element" type="number" min="0" max="1000000000" step="1" value="1200" inputmode="numeric" required></label>
+        <label><span class="field-name">Chí mạng</span><input name="crit" type="number" min="0" max="1000000000" step="1" value="3600" inputmode="numeric" required></label>
+        <label><span class="field-name">Phá khiên</span><input name="shield" type="number" min="0" max="1000000000" step="1" value="500" inputmode="numeric" required></label>
+        <label><span class="field-name">Chính xác</span><input name="accuracy" type="number" min="0" max="1000000000" step="1" value="1900" inputmode="numeric" required></label>
+        <button type="submit">Tạo báo cáo</button>
+      </div>
+    </form>
+    <noscript><p>Bật JavaScript trong trình duyệt để tạo biểu đồ.</p></noscript>
+    <section aria-labelledby="report-heading" id="report" hidden>
+      <div class="report-heading">
+        <h2 id="report-heading">Mốc phòng ngự</h2>
+        <p>Rê chuột hoặc dùng phím mũi tên trong biểu đồ để xem giá trị.</p>
+      </div>
+      <p id="report-status" class="sr-only" role="status"></p>
+      <nav class="overview" id="overview" aria-label="Đi đến từng biểu đồ"></nav>
+      <div class="charts" id="charts"></div>
+      <details class="methods">
+        <summary>Công thức và cách đọc</summary>
+        <ul>
+          <li>Phòng thủ và kháng nguyên tố còn lại bằng chỉ số phòng ngự trừ chỉ số tấn công tương ứng, tối thiểu 0. Tỷ lệ giảm bằng phần còn lại chia cho phần còn lại cộng 10.552 hoặc 1.965 tương ứng.</li>
+          <li>Chí mạng còn lại là chí mạng đối thủ trừ kháng chí mạng. Tỷ lệ chí mạng theo ảnh là (115 × chí mạng còn lại − 1.230) ÷ (chí mạng còn lại + 1.548), trong khoảng 0–100%.</li>
+          <li>Khiên khí còn lại bằng 0 khi khiên khí thấp hơn hoặc bằng phá khiên, bằng (khiên khí − phá khiên) ÷ 2 tới mốc 3 × phá khiên, sau đó bằng khiên khí − 2 × phá khiên. Phần còn lại trừ vào tấn công cơ sở.</li>
+          <li>Chênh lệch chính xác là chính xác đối thủ trừ đỡ đòn. Tỷ lệ trúng tính theo % là 95 + 143 × chênh lệch ÷ (chênh lệch + 5.950), giới hạn trong khoảng 0–100%. Tỷ lệ đỡ bằng 100% trừ tỷ lệ trúng. Mô hình dùng các công thức trong ảnh và bỏ qua hiệu ứng kỹ năng cùng sàn trúng riêng của chế độ chơi.</li>
+          <li>Biểu đồ cột cho biết mức thay đổi khi tăng chỉ số phòng ngự từ đầu tới cuối mỗi khoảng. Các mốc gợi ý dựa trên hiệu quả của từng chỉ số.</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+  <script>
+    "use strict";
+
+    const vi = new Intl.NumberFormat("vi-VN");
+    const viRate = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+    const compact = new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 });
+    const percent = value => `${viRate.format(value)}%`;
+    const points = value => `${viRate.format(value)} điểm %`;
+    const number = value => vi.format(value);
+    const rangeLabel = (start, end) => start === end ? number(start) : `${number(start)}–${number(end)}`;
+
+    function mitigation(defense, penetration, constant) {
+      const remaining = Math.max(0, defense - penetration);
+      return 100 * remaining / (remaining + constant);
+    }
+
+    function critRate(crit, resistance) {
+      const gap = crit - resistance;
+      if (gap <= 1230 / 115) return 0;
+      return Math.min(100, (115 * gap - 1230) / (gap + 1548));
+    }
+
+    function remainingShield(shield, breakAmount) {
+      if (shield <= breakAmount) return 0;
+      if (shield <= 3 * breakAmount) return (shield - breakAmount) / 2;
+      return shield - 2 * breakAmount;
+    }
+
+    function hitRate(accuracy, block) {
+      const gap = accuracy - block;
+      if (gap <= -2375) return 0;
+      return Math.min(100, 95 + 143 * gap / (gap + 5950));
+    }
+
+    function grid(start, end, step) {
+      return Array.from({ length: Math.ceil((end - start) / step) + 1 }, (_, i) => start + i * step);
+    }
+
+    function niceTick(value) {
+      if (value <= 0) return 1;
+      const base = 10 ** Math.floor(Math.log10(value));
+      return [1, 2, 2.5, 5, 10].map(factor => factor * base).find(tick => tick >= value);
+    }
+
+    function axisTicks(maxValue, integer = false) {
+      const step = Math.max(integer ? 1 : 0.01, niceTick(maxValue / 4));
+      return grid(0, Math.max(step, maxValue), step);
+    }
+
+    function makeReport(opponent) {
+      const { defense, element, crit, shield, accuracy } = opponent;
+      const defenseRate = value => mitigation(value, defense, 10552);
+      const elementRate = value => mitigation(value, element, 1965);
+      const opponentCrit = value => critRate(crit, value);
+      const shieldLeft = value => remainingShield(value, shield);
+      const opponentHit = value => hitRate(accuracy, value);
+      const blockRate = value => 100 - opponentHit(value);
+
+      const defenseTarget = defense + 5000;
+      const elementTarget = [element + 1000, element + 1500];
+      const critFloor = Math.max(0, Math.ceil(crit - 1230 / 115));
+      const critTarget = Math.max(0, crit - 200);
+      const shieldKnee = 3 * shield;
+      const shieldStart = Math.max(0, Math.min(shield - 500, 3000));
+      const shieldEnd = Math.max(6000, shieldKnee + 1500);
+      const shieldStep = 500 * Math.max(1, Math.ceil((shieldEnd - shieldStart) / (500 * 14)));
+      const blockStart = Math.max(0, accuracy - 215);
+      const blockTarget = [accuracy + 500, accuracy + 1000];
+
+      return [
+        {
+          id: "phong-thu", title: "Phòng thủ", accent: "#82b9ff", opponent: `Phá phòng ${number(defense)}`,
+          summary: number(defenseTarget), summaryDetail: `${percent(defenseRate(defenseTarget))} giảm sát thương`,
+          step: 1000, xs: grid(Math.max(0, defense - 1000), defense + 13000, 1000),
+          ys: [0, 15, 30, 45, 60], landmarks: [defense], band: [defense + 4000, defense + 6000],
+          highlights: [defense + 4000, defenseTarget, defense + 6000],
+          curveTitle: "Giảm sát thương từ phòng thủ", series: [{ name: "Giảm sát thương", color: "#82b9ff", calculate: defenseRate }],
+          barTitle: "Mức tăng mỗi 1.000 phòng thủ", change: defenseRate, unit: "rate",
+          insight: [`${number(defenseTarget)} phòng thủ`, ` cho ${percent(defenseRate(defenseTarget))} giảm sát thương. Thêm 1.000 từ mốc này tăng ${points(defenseRate(defenseTarget + 1000) - defenseRate(defenseTarget))}, so với ${points(defenseRate(defense + 1000))} ở đoạn đầu sau phá phòng.`],
+        },
+        {
+          id: "khang-nguyen-to", title: "Kháng nguyên tố", accent: "#61dec0", opponent: `Xuyên kháng ${number(element)}`,
+          summary: rangeLabel(...elementTarget), summaryDetail: `${percent(elementRate(elementTarget[0]))} đến ${percent(elementRate(elementTarget[1]))} giảm sát thương nguyên tố`,
+          step: 500, xs: grid(Math.max(0, element - 500), element + 4000, 500),
+          ys: [0, 20, 40, 60, 80], landmarks: [element], band: elementTarget,
+          highlights: [...elementTarget, element + 2000],
+          curveTitle: "Giảm sát thương nguyên tố", series: [{ name: "Giảm sát thương nguyên tố", color: "#61dec0", calculate: elementRate }],
+          barTitle: "Mức tăng mỗi 500 kháng", change: elementRate, unit: "rate",
+          insight: [`${number(element + 2000)} kháng`, ` cho ${percent(elementRate(element + 2000))} giảm sát thương nguyên tố. Đoạn ${rangeLabel(...elementTarget)} tăng ${points(elementRate(elementTarget[1]) - elementRate(elementTarget[0]))}.`],
+        },
+        {
+          id: "khang-chi-mang", title: "Kháng chí mạng", accent: "#c5aaff", opponent: `Chí mạng ${number(crit)}`,
+          summary: critFloor === 0 ? "0" : rangeLabel(critTarget, critFloor),
+          summaryDetail: critFloor === 0 ? "Đối thủ đã ở sàn 0% chí mạng" : `Còn ${percent(opponentCrit(critTarget))} đến 0% chí mạng`,
+          step: 500, xs: grid(Math.max(0, crit - 3000), Math.max(1000, crit + 500), 500),
+          ys: [0, 25, 50, 75, 100], landmarks: [critFloor], band: [Math.max(0, crit - 400), critFloor],
+          highlights: [critTarget, critFloor],
+          curveTitle: "Tỷ lệ chí mạng còn lại của đối thủ", series: [{ name: "Tỷ lệ chí mạng", color: "#c5aaff", calculate: opponentCrit }],
+          barTitle: "Mức giảm mỗi 500 kháng", change: opponentCrit, unit: "rate",
+          insight: [
+            critFloor === 0 ? "Tỷ lệ chí mạng đã ở 0%" : `${number(critFloor)} kháng chí mạng`,
+            critFloor === 0 ? " ngay từ 0 kháng theo công thức." : ` đưa tỷ lệ chí mạng về 0%. Mốc ${number(critTarget)} còn ${percent(opponentCrit(critTarget))}.`,
+          ],
+        },
+        {
+          id: "khien-khi", title: "Khiên khí", accent: "#ffc483", opponent: `Phá khiên ${number(shield)}`,
+          summary: number(shieldKnee), summaryDetail: "Mốc bắt đầu giữ lại trọn mỗi điểm cộng thêm",
+          step: shieldStep, xs: grid(shieldStart, shieldEnd, shieldStep),
+          landmarks: [shield, shieldKnee], band: [3000, 5000], highlights: [shieldKnee, 3000, 5000],
+          curveTitle: "Khiên khí còn lại sau phá khiên", series: [{ name: "Khiên còn lại", color: "#ffc483", calculate: shieldLeft }],
+          barTitle: `Khiên còn lại tăng thêm mỗi ${number(shieldStep)} điểm`, change: shieldLeft, unit: "shield",
+          insight: [
+            shieldKnee === 0 ? "Mỗi điểm khiên khí giữ lại trọn 1 điểm." : `Từ ${number(shieldKnee)} khiên khí, mỗi điểm cộng thêm giữ lại trọn 1 điểm.`,
+            ` 3.000 khiên còn ${viRate.format(shieldLeft(3000))}, 5.000 khiên còn ${viRate.format(shieldLeft(5000))}.`,
+          ],
+        },
+        {
+          id: "do-don", title: "Chính xác và đỡ đòn", accent: "#ffa3b8", opponent: `Chính xác ${number(accuracy)}`,
+          summary: rangeLabel(...blockTarget), summaryDetail: `${percent(blockRate(blockTarget[0]))} đến ${percent(blockRate(blockTarget[1]))} tỷ lệ đỡ đòn`,
+          step: 250, xs: grid(Math.max(0, accuracy - 500), accuracy + 1000, 250),
+          ys: [0, 25, 50, 75, 100], landmarks: [blockStart, accuracy], band: blockTarget,
+          highlights: [accuracy, ...blockTarget],
+          curveTitle: "Tỷ lệ trúng đòn và đỡ đòn", series: [
+            { name: "Trúng đòn", color: "#82b9ff", calculate: opponentHit },
+            { name: "Đỡ đòn", color: "#ffa3b8", calculate: blockRate },
+          ],
+          barTitle: "Mức tăng mỗi 250 đỡ đòn", change: blockRate, unit: "rate",
+          insight: [
+            `${number(blockStart)} đỡ đòn bắt đầu có xác suất đỡ.`,
+            ` Khi hai chỉ số bằng nhau, tỷ lệ đỡ là 5%. Mốc 100% trúng theo công thức là chính xác ≥ đỡ đòn + 216.`,
+          ],
+        },
+      ];
+    }
+
+    const form = document.querySelector("#opponent-form");
+    const report = document.querySelector("#report");
+    const overview = document.querySelector("#overview");
+    const charts = document.querySelector("#charts");
+    const status = document.querySelector("#report-status");
+    const chartViews = new Map();
+    const resizer = new ResizeObserver(entries => {
+      for (const { target } of entries) {
+        const view = chartViews.get(target);
+        if (view) drawChart(view);
+      }
+    });
+
+    function node(tag, className, content) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (content !== undefined) element.textContent = content;
+      return element;
+    }
+
+    function modelFor(spec, bars) {
+      const { xs, highlights, landmarks, band, unit, accent } = spec;
+      const barItems = xs.slice(0, -1).map((start, i) => {
+        const end = xs[i + 1];
+        return { start, end, value: Math.abs(spec.change(end) - spec.change(start)) };
+      });
+      const maxValue = bars ? Math.max(...barItems.map(item => item.value)) : spec.series[0].calculate(xs.at(-1));
+      return {
+        xs, landmarks, highlights, band, unit, accent,
+        series: spec.series,
+        bars: bars ? barItems : null,
+        ys: !bars && spec.ys ? spec.ys : axisTicks(maxValue, unit === "shield"),
+        label: bars ? spec.barTitle : spec.curveTitle,
+        keyboardValues: bars ? barItems.map(item => (item.start + item.end) / 2)
+          : Array.from(new Set([...xs, ...landmarks, ...highlights])).filter(x => x >= xs[0] && x <= xs.at(-1)).sort((a, b) => a - b),
+      };
+    }
+
+    function buildPlot(spec, bars) {
+      const model = modelFor(spec, bars);
+      const plot = node("section", "plot");
+      plot.append(node("h4", "", model.label + (bars && spec.unit === "rate" ? " (điểm %)" : "")));
+      const canvas = node("canvas");
+      plot.append(canvas);
+      if (!bars && spec.series.length > 1) {
+        const legend = node("div", "legend");
+        for (const series of spec.series) {
+          const item = node("span");
+          const swatch = node("i");
+          swatch.style.setProperty("--series", series.color);
+          item.append(swatch, document.createTextNode(series.name));
+          legend.append(item);
+        }
+        plot.append(legend);
+      }
+      canvas.tabIndex = 0;
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", `${model.label}. Trục ngang là chỉ số phòng ngự. Dùng phím mũi tên để xem các mốc.`);
+      canvas.textContent = model.label;
+      const tooltip = node("div", "tooltip");
+      tooltip.hidden = true;
+      tooltip.setAttribute("aria-hidden", "true");
+      const announcement = node("span", "sr-only");
+      announcement.setAttribute("aria-live", "polite");
+      plot.append(tooltip, announcement);
+
+      const view = { canvas, model, tooltip, announcement, active: null };
+      chartViews.set(canvas, view);
+      resizer.observe(canvas);
+
+      canvas.addEventListener("pointermove", event => {
+        if (!view.geometry) return;
+        const offset = event.clientX - canvas.getBoundingClientRect().left;
+        const { left, right } = view.geometry;
+        const first = model.xs[0];
+        const last = model.xs.at(-1);
+        const fraction = Math.min(1, Math.max(0, (offset - left) / (right - left)));
+        const value = first + fraction * (last - first);
+        if (model.bars) {
+          const index = model.bars.findIndex(item => value < item.end);
+          view.active = model.keyboardValues[index < 0 ? model.bars.length - 1 : index];
+        } else {
+          view.active = Math.round(value);
+        }
+        drawChart(view);
+      });
+      canvas.addEventListener("pointerleave", () => clearChart(view));
+      canvas.addEventListener("blur", () => clearChart(view));
+      canvas.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          clearChart(view);
+          return;
+        }
+        const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        if (!direction && event.key !== "Home" && event.key !== "End") return;
+        event.preventDefault();
+        const values = model.keyboardValues;
+        let next = 0;
+        if (event.key === "End") next = values.length - 1;
+        if (direction > 0 && view.active !== null) {
+          const higher = values.findIndex(value => value > view.active);
+          next = higher < 0 ? values.length - 1 : higher;
+        }
+        if (direction < 0) {
+          next = view.active === null ? values.length - 1 : Math.max(0, values.findLastIndex(value => value < view.active));
+        }
+        view.active = values[next];
+        drawChart(view);
+        announcement.textContent = tooltip.textContent;
+      });
+      return plot;
+    }
+
+    function clearChart(view) {
+      if (view.active === null) return;
+      view.active = null;
+      drawChart(view);
+    }
+
+    function drawChart(view) {
+      const { canvas, model, tooltip, active } = view;
+      const ctx = canvas.getContext("2d");
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!ctx || !width || !height) return;
+      const scale = Math.min(2, window.devicePixelRatio || 1);
+      const pixelWidth = Math.round(width * scale);
+      const pixelHeight = Math.round(height * scale);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const left = 49;
+      const right = width - 19;
+      const top = 19;
+      const bottom = height - 31;
+      const first = model.xs[0];
+      const last = model.xs.at(-1);
+      const ceiling = model.ys.at(-1);
+      const x = value => left + (right - left) * (value - first) / (last - first);
+      const y = value => bottom - (bottom - top) * value / ceiling;
+      view.geometry = { left, right };
+
+      function line(x1, y1, x2, y2, color, weight = 1, dash = []) {
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = weight;
+        ctx.setLineDash(dash);
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      function label(value, xPos, yPos, align = "center", color = "#b8c3de", bold = false) {
+        ctx.font = `${bold ? "650 " : ""}11px system-ui, sans-serif`;
+        ctx.textAlign = align;
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = color;
+        ctx.fillText(value, xPos, yPos);
+      }
+      const [bandStart, bandEnd] = model.band;
+      if (bandEnd > bandStart) {
+        ctx.fillStyle = model.accent + "1a";
+        ctx.fillRect(x(bandStart), top, x(bandEnd) - x(bandStart), bottom - top);
+      }
+      for (const tick of model.ys) {
+        const text = model.unit === "shield" ? compact.format(tick) : model.bars ? viRate.format(tick) : percent(tick);
+        line(left, y(tick), right, y(tick), tick === 0 ? "#596783" : "#313951");
+        label(text, left - 7, y(tick), "right");
+      }
+      const labelStride = Math.max(1, Math.ceil((model.xs.length - 1) / Math.max(2, Math.floor((right - left) / 64))));
+      for (let i = 0; i < model.xs.length; i += 1) {
+        const lastIndex = model.xs.length - 1;
+        if (i !== lastIndex && (i % labelStride !== 0 || (i !== 0 && lastIndex - i < labelStride / 1.5))) continue;
+        const tick = model.xs[i];
+        const text = tick < 1000000 ? number(tick) : compact.format(tick);
+        label(text, x(tick), bottom + 15);
+      }
+
+      if (model.bars) {
+        const barWidth = Math.min(44, ((right - left) / model.bars.length) * .67);
+        for (const item of model.bars) {
+          const center = x((item.start + item.end) / 2);
+          const isActive = active !== null && active >= item.start && active < item.end;
+          const isInBand = item.start < bandEnd && item.end > bandStart && bandEnd > bandStart;
+          const barHeight = Math.max(2, bottom - y(item.value));
+          ctx.fillStyle = item.value === 0 ? "#64718d" : model.accent + (isInBand || isActive ? "" : "9c");
+          ctx.beginPath();
+          ctx.roundRect(center - barWidth / 2, bottom - barHeight, barWidth, barHeight, Math.min(4, barHeight / 2));
+          ctx.fill();
+          if (model.bars.length <= 8 || width >= 500 || isActive) {
+            const text = item.value < 100000 ? viRate.format(item.value) : compact.format(item.value);
+            label(text, center, y(item.value) - 8, "center", "#edf0fc", true);
+          }
+        }
+      } else {
+        const knots = [...model.landmarks, ...model.highlights].filter(value => value > first && value < last);
+        for (const mark of model.landmarks) {
+          if (mark > first && mark < last) line(x(mark), top, x(mark), bottom, "#657291", 1, [4, 4]);
+        }
+        const samples = Array.from({ length: 161 }, (_, i) => first + (last - first) * i / 160).concat(knots).sort((a, b) => a - b);
+        const placedLabels = [];
+        for (const series of model.series) {
+          ctx.beginPath();
+          ctx.strokeStyle = series.color;
+          ctx.lineWidth = 2.8;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          for (const [i, value] of samples.entries()) {
+            if (i === 0) ctx.moveTo(x(value), y(series.calculate(value)));
+            else ctx.lineTo(x(value), y(series.calculate(value)));
+          }
+          ctx.stroke();
+          for (const mark of new Set(model.highlights)) {
+            if (mark < first || mark > last) continue;
+            const value = series.calculate(mark);
+            const col = x(mark);
+            const row = y(value);
+            drawDot(col, row, series.color);
+
+            const text = model.unit === "rate" ? percent(value) : viRate.format(value);
+            ctx.font = "650 11px system-ui, sans-serif";
+            const halfWidth = ctx.measureText(text).width / 2 + 3;
+            const center = Math.max(left + halfWidth, Math.min(right - halfWidth, col));
+            const box = { left: center - halfWidth, right: center + halfWidth, y: row - 12 };
+            const collision = placedLabels.some(other =>
+              box.left < other.right && box.right > other.left && Math.abs(box.y - other.y) < 13
+            );
+            if (box.y >= 8 && !collision) {
+              label(text, center, box.y, "center", series.color, true);
+              placedLabels.push(box);
+            }
+          }
+        }
+      }
+
+      function drawDot(xPos, yPos, color) {
+        ctx.beginPath();
+        ctx.arc(xPos, yPos, 4.25, 0, 2 * Math.PI);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#191d30";
+        ctx.stroke();
+      }
+
+      if (active === null) {
+        tooltip.hidden = true;
+        return;
+      }
+      const activeX = x(active);
+      if (model.bars) {
+        const item = model.bars.find(item => active >= item.start && active < item.end);
+        const change = model.unit === "rate" ? points(item.value) : `${viRate.format(item.value)} khiên`;
+        tooltip.textContent = `${number(item.start)} → ${number(item.end)}\n${change}`;
+      } else {
+        line(activeX, top, activeX, bottom, "#9ca8c7", 1, [3, 4]);
+        const format = model.unit === "rate" ? percent : viRate.format;
+        const values = model.series.map(({ name, calculate, color }) => {
+          const value = calculate(active);
+          drawDot(activeX, y(value), color);
+          return `${name}: ${format(value)}`;
+        });
+        tooltip.textContent = [`${number(active)} điểm`, ...values].join("\n");
+      }
+      tooltip.hidden = false;
+      tooltip.style.left = `${Math.max(8, Math.min(view.canvas.offsetLeft + activeX + 9, width - tooltip.offsetWidth + 5))}px`;
+    }
+
+    function renderReport(opponent, announce) {
+      resizer.disconnect();
+      chartViews.clear();
+      const summaryFragment = document.createDocumentFragment();
+      const chartsFragment = document.createDocumentFragment();
+
+      for (const spec of makeReport(opponent)) {
+        const shortcut = node("a", "overview-card");
+        shortcut.href = `#${spec.id}`;
+        shortcut.style.setProperty("--accent", spec.accent);
+        shortcut.append(node("h3", "", spec.title), node("p", "overview-number", spec.summary), node("p", "overview-description", spec.summaryDetail));
+        summaryFragment.append(shortcut);
+
+        const card = node("article", "stat-card");
+        card.id = spec.id;
+        card.style.setProperty("--accent", spec.accent);
+        const heading = node("header", "stat-heading");
+        heading.append(node("h3", "", spec.title), node("p", "opponent", spec.opponent));
+        const plots = node("div", "plots");
+        plots.append(buildPlot(spec, false), buildPlot(spec, true));
+        const insight = node("p", "insight");
+        insight.append(node("strong", "", spec.insight[0]), document.createTextNode(spec.insight[1]));
+        card.append(heading, plots, insight);
+        chartsFragment.append(card);
+      }
+
+      overview.replaceChildren(summaryFragment);
+      charts.replaceChildren(chartsFragment);
+      report.hidden = false;
+      for (const view of chartViews.values()) drawChart(view);
+      if (announce) status.textContent = "Đã cập nhật năm biểu đồ theo chỉ số tấn công vừa nhập.";
+    }
+
+    function readForm() {
+      return Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [key, Number(value)]));
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      renderReport(readForm(), true);
+    });
+    renderReport(readForm(), false);
+  </script>
+</body>
+</html>
